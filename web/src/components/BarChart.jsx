@@ -5,7 +5,9 @@ function percentOf(value, largest) {
 export default function BarChart({ label, items }) {
     const largest = Math.max(0, ...items.map((item) => item.value));
     return (
-        <ul className="bar-chart" aria-label={label}>
+        <section aria-label={label}>
+            <h3>{label}</h3>
+            <ul className="bar-chart" aria-label={label}>
             {items.map((item) => (
                 <li key={item.label}>
                     <span className="bar-label">{item.label}</span>
@@ -15,6 +17,7 @@ export default function BarChart({ label, items }) {
                     <span className="bar-value">{item.value}</span>
                 </li>
             ))}
-        </ul>
+            </ul>
+        </section>
     );
 }
