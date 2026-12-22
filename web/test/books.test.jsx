@@ -11,6 +11,10 @@ function setup() {
     const books = [];
     request.mockImplementation(async (method, path, body) => {
         if (method === "GET") return books;
+        if (method === "POST" && path === "/books/status") {
+            for (const id of body.ids) Object.assign(books.find((item) => item.id === id), { status: body.status });
+            return { changed: body.ids.length };
+        }
         if (method === "PATCH") {
             const book = books.find((item) => item.id === Number(path.split("/").at(-1)));
             Object.assign(book, body);
@@ -64,6 +68,31 @@ describe("Books", () => {
         expect(screen.getByText("to read")).toBeInTheDocument();
         window.dispatchEvent(new Event("popstate"));
         await waitFor(() => expect(request).toHaveBeenCalledWith("GET", "/books"));
+    });
+
+    it("selects multiple books, finishes them, and clears the selection", async () => {
+        setup();
+        renderApp("/books");
+        await screen.findByText("No books yet");
+        for (const [title, author, pages] of [["Dune", "Frank Herbert", "412"], ["Emma", "Jane Austen", "320"]]) {
+            fireEvent.change(screen.getByLabelText("Title"), { target: { value: title } });
+            fireEvent.change(screen.getByLabelText("Author"), { target: { value: author } });
+            fireEvent.change(screen.getByLabelText("Pages"), { target: { value: pages } });
+            await submitBook();
+            await screen.findByText(title);
+        }
+        const action = screen.getByRole("button", { name: "Mark as finished" });
+        expect(action).toBeDisabled();
+        for (const title of ["Dune", "Emma"]) {
+            const checkbox = screen.getByRole("checkbox", { name: `Select ${title}` });
+            fireEvent.click(checkbox);
+            expect(checkbox).toBeChecked();
+        }
+        expect(action).toBeEnabled();
+        fireEvent.click(action);
+        expect(await screen.findAllByText("finished")).toHaveLength(2);
+        await waitFor(() => expect(screen.getByRole("checkbox", { name: "Select Dune" })).not.toBeChecked());
+        expect(request).toHaveBeenCalledWith("POST", "/books/status", { ids: [1, 2], status: "finished" });
     });
 
     it("transitions a book from to read to reading and finished", async () => {

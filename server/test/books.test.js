@@ -137,6 +137,30 @@ test("books validate statuses, prevent case-insensitive duplicates, filter, and 
     assert.equal(typeof missing.body.error, "string");
 });
 
+test("POST /api/books/status updates all requested books atomically", async (t) => {
+    const request = await startApp(t);
+    const first = await request("POST", "/api/books", { title: "First", author: "One", pages: 10 });
+    const second = await request("POST", "/api/books", { title: "Second", author: "Two", pages: 20 });
+    const result = await request("POST", "/api/books/status", { ids: [first.body.id, second.body.id], status: "finished" });
+    assert.deepEqual(result, { status: 200, body: { changed: 2 } });
+    assert.deepEqual((await request("GET", "/api/books")).body.map(({ status }) => status), ["finished", "finished"]);
+
+    const unchanged = await request("POST", "/api/books/status", { ids: [first.body.id, 0], status: "reading" });
+    assert.equal(unchanged.status, 404);
+    assert.equal(typeof unchanged.body.error, "string");
+    assert.deepEqual((await request("GET", "/api/books")).body.map(({ status }) => status), ["finished", "finished"]);
+
+    for (const body of [
+        { ids: [], status: "reading" },
+        { ids: [first.body.id], status: "paused" },
+    ]) {
+        const invalid = await request("POST", "/api/books/status", body);
+        assert.equal(invalid.status, 400);
+        assert.equal(typeof invalid.body.error, "string");
+        assert.deepEqual((await request("GET", "/api/books")).body.map(({ status }) => status), ["finished", "finished"]);
+    }
+});
+
  test("PATCH validates each supplied field", async (t) => {
     const request = await startApp(t);
     const created = await request("POST", "/api/books", { title: "Dune", author: "Frank Herbert", pages: 412 });

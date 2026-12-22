@@ -10,6 +10,7 @@ import Form from "../../components/Form.jsx";
 function BooksPage() {
     const { data: books = [], reload } = useLoad(() => request("GET", "/books"), []);
     const [statusFilter, setStatusFilter] = useState("all");
+    const [selectedIds, setSelectedIds] = useState([]);
 
     async function addBook(values) {
         try {
@@ -25,6 +26,12 @@ function BooksPage() {
 
     async function changeStatus(book, status) {
         await request("PATCH", `/books/${book.id}`, { status });
+        reload();
+    }
+
+    async function finishSelected() {
+        await request("POST", "/books/status", { ids: selectedIds, status: "finished" });
+        setSelectedIds([]);
         reload();
     }
 
@@ -55,8 +62,22 @@ function BooksPage() {
                     { value: "finished", label: "Finished" },
                 ]}
             />
+            <ActionButton onClick={finishSelected} onError={() => {}} disabled={selectedIds.length === 0}>Mark as finished</ActionButton>
             <DataTable
                 columns={[
+                    { header: "Select", render: (book) => (
+                        <label>
+                            <input
+                                type="checkbox"
+                                aria-label={`Select ${book.title}`}
+                                checked={selectedIds.includes(book.id)}
+                                onChange={(event) => setSelectedIds((current) => event.target.checked
+                                    ? [...current, book.id]
+                                    : current.filter((id) => id !== book.id))}
+                            />
+                            {`Select ${book.title}`}
+                        </label>
+                    ) },
                     { header: "Title", render: (book) => book.title },
                     { header: "Author", render: (book) => book.author },
                     { header: "Pages", render: (book) => book.pages },
