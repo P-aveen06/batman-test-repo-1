@@ -20,6 +20,54 @@ export const tables = `
 `;
 
 export function routes(api, db) {
+    api.post("/books/import", (request, response) => {
+        const text = request.body?.text;
+        if (typeof text !== "string") {
+            return response.status(400).json({ errors: [{ line: 1, error: "text must be text" }] });
+        }
+
+        const books = [];
+        const errors = [];
+        for (const [index, rawLine] of text.split(/\r?\n/).entries()) {
+            if (rawLine.trim() === "") {
+                continue;
+            }
+            const values = rawLine.split(";").map((value) => value.trim());
+            const line = index + 1;
+            if (values.length !== 3) {
+                errors.push({ line, error: "line must contain exactly three values" });
+                continue;
+            }
+            const [title, author, rawPages] = values;
+            const pages = Number(rawPages);
+            if (title === "" || author === "" || !Number.isSafeInteger(pages) || pages < 1) {
+                errors.push({ line, error: "title and author are required and pages must be a whole number of at least 1" });
+                continue;
+            }
+            books.push({ title, author, pages, line });
+        }
+
+        const existing = db.prepare("SELECT title, author FROM books").all();
+        const seen = new Set(existing.map(({ title, author }) => `${title.toLowerCase()}\\u0000${author.toLowerCase()}`));
+        for (const book of books) {
+            const key = `${book.title.toLowerCase()}\\u0000${book.author.toLowerCase()}`;
+            if (seen.has(key)) {
+                errors.push({ line: book.line, error: "a book with this title and author already exists" });
+            } else {
+                seen.add(key);
+            }
+        }
+        if (errors.length > 0) {
+            return response.status(400).json({ errors });
+        }
+
+        const insert = db.prepare("INSERT INTO books (title, author, pages, status) VALUES (?, ?, ?, ?)");
+        for (const book of books) {
+            insert.run(book.title, book.author, book.pages, "to read");
+        }
+        response.status(201).json({ added: books.length });
+    });
+
     api.post("/books", (request, response) => {
         const title = readText(request.body, "title");
         const author = readText(request.body, "author");
