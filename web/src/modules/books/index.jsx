@@ -10,6 +10,7 @@ import Form from "../../components/Form.jsx";
 function BooksPage() {
     const { data: books = [], reload } = useLoad(() => request("GET", "/books"), []);
     const [statusFilter, setStatusFilter] = useState("all");
+    const [searchText, setSearchText] = useState("");
     const [selectedIds, setSelectedIds] = useState([]);
 
     async function addBook(values) {
@@ -35,7 +36,11 @@ function BooksPage() {
         reload();
     }
 
-    const visibleBooks = statusFilter === "all" ? books : books.filter((book) => book.status === statusFilter);
+    const query = searchText.trim().toLowerCase();
+    const visibleBooks = books.filter((book) =>
+        (statusFilter === "all" || book.status === statusFilter)
+        && (!query || book.title.toLowerCase().includes(query) || book.author.toLowerCase().includes(query))
+    );
 
     function statusAction(book) {
         if (book.status === "to read") {
@@ -50,6 +55,7 @@ function BooksPage() {
     return (
         <section>
             <h2>Books</h2>
+            <Field label="Search books" name="search-books" value={searchText} onChange={setSearchText} />
             <ChoiceField
                 label="Status"
                 name="status-filter"
