@@ -110,6 +110,26 @@ describe("Books", () => {
         expect(screen.queryByRole("button", { name: "Start Dune" })).not.toBeInTheDocument();
     });
 
+    it("searches books by title and author", async () => {
+        setup();
+        renderApp("/books");
+        await screen.findByText("No books yet");
+        for (const [title, author, pages] of [["Dune", "Frank Herbert", "412"], ["Emma", "Jane Austen", "320"]]) {
+            fireEvent.change(screen.getByLabelText("Title"), { target: { value: title } });
+            fireEvent.change(screen.getByLabelText("Author"), { target: { value: author } });
+            fireEvent.change(screen.getByLabelText("Pages"), { target: { value: pages } });
+            await submitBook();
+            await screen.findByText(title);
+        }
+        const search = screen.getByLabelText("Search books");
+        fireEvent.change(search, { target: { value: "jAnE" } });
+        expect(screen.getByText("Emma")).toBeInTheDocument();
+        expect(screen.queryByText("Dune")).not.toBeInTheDocument();
+        fireEvent.change(search, { target: { value: "Dune" } });
+        expect(screen.getByText("Dune")).toBeInTheDocument();
+        expect(screen.queryByText("Emma")).not.toBeInTheDocument();
+    });
+
     it("filters books by status and displays the filtered empty state", async () => {
         setup();
         renderApp("/books");
