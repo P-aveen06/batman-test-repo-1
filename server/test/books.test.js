@@ -2,6 +2,46 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { startApp } from "./support.js";
 
+test("POST /api/books/import imports trimmed books and ignores empty lines", async (t) => {
+    const request = await startApp(t);
+    const result = await request("POST", "/api/books/import", {
+        text: "Dune; Frank Herbert ; 412\n\n Emma ; Jane Austen;320 ",
+    });
+    assert.deepEqual(result, { status: 201, body: { added: 2 } });
+    const listed = await request("GET", "/api/books");
+    assert.deepEqual(listed.body.map(({ title, author, pages }) => ({ title, author, pages })), [
+        { title: "Dune", author: "Frank Herbert", pages: 412 },
+        { title: "Emma", author: "Jane Austen", pages: 320 },
+    ]);
+});
+
+test("POST /api/books/import reports invalid lines and inserts nothing", async (t) => {
+    const request = await startApp(t);
+    const invalid = await request("POST", "/api/books/import", {
+        text: "Title;Author\nToo many;Author;4;values\n ;Author;4\nTitle; ;4\nTitle;Author;no\nTitle;Author;0\nTitle;Author;1.5",
+    });
+    assert.equal(invalid.status, 400);
+    assert.deepEqual(invalid.body.errors.map(({ line }) => line), [1, 2, 3, 4, 5, 6, 7]);
+    assert.ok(invalid.body.errors.every(({ error }) => typeof error === "string"));
+    assert.deepEqual((await request("GET", "/api/books")).body, []);
+
+    const mixed = await request("POST", "/api/books/import", { text: "Valid;Writer;10\nInvalid line" });
+    assert.equal(mixed.status, 400);
+    assert.deepEqual(mixed.body.errors.map(({ line }) => line), [2]);
+    assert.deepEqual((await request("GET", "/api/books")).body, []);
+});
+
+test("POST /api/books/import rejects existing and within-import duplicates without inserting", async (t) => {
+    const request = await startApp(t);
+    await request("POST", "/api/books", { title: "Northward", author: "Lena Frost", pages: 220 });
+    const result = await request("POST", "/api/books/import", {
+        text: "nORTHWARD;lENA fROST;220\nNew Title;New Writer;100\nNEW title;new writer;110",
+    });
+    assert.equal(result.status, 400);
+    assert.deepEqual(result.body.errors.map(({ line }) => line), [1, 3]);
+    assert.deepEqual((await request("GET", "/api/books")).body.map(({ title }) => title), ["Northward"]);
+});
+
 test("POST /api/books creates a book with its default status", async (t) => {
     const request = await startApp(t);
 
