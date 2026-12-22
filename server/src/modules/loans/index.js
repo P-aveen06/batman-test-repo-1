@@ -1,5 +1,5 @@
-import { readDate, readText, readWholeNumber } from "../../shared/validation.js";
-import { conflict, notFound } from "../../shared/errors.js";
+import { readDate, readId, readText, readWholeNumber } from "../../shared/validation.js";
+import { badRequest, conflict, notFound } from "../../shared/errors.js";
 
 export const tables = `
     CREATE TABLE IF NOT EXISTS loans (
@@ -33,10 +33,34 @@ export function routes(api, db) {
         response.status(201).json({ ...loan });
     });
 
-    api.get("/loans", (_request, response) => {
+    api.patch("/loans/:id", (request, response) => {
+        const id = readId(request.params, "id");
+        const returnedOn = readDate(request.body, "returnedOn");
+        const loan = db.prepare(
+            "SELECT id, bookId, borrower, lentOn, returnedOn FROM loans WHERE id = ?",
+        ).get(id);
+        if (!loan) {
+            throw notFound("Loan not found");
+        }
+        if (loan.returnedOn !== null) {
+            throw conflict("Book is already returned");
+        }
+        if (returnedOn < loan.lentOn) {
+            throw badRequest("returnedOn must not be before lentOn");
+        }
+        db.prepare("UPDATE loans SET returnedOn = ? WHERE id = ?").run(returnedOn, id);
+        const updated = db.prepare(
+            "SELECT id, bookId, borrower, lentOn, returnedOn FROM loans WHERE id = ?",
+        ).get(id);
+        response.json({ ...updated });
+    });
+
+    api.get("/loans", (request, response) => {
+        const filter = request.query.open === "true" ? "WHERE loans.returnedOn IS NULL" : "";
         const loans = db.prepare(`
             SELECT loans.id, loans.bookId, loans.borrower, loans.lentOn, loans.returnedOn, books.title AS bookTitle
             FROM loans JOIN books ON books.id = loans.bookId
+            ${filter}
             ORDER BY loans.lentOn DESC, loans.id DESC
         `).all();
         response.json(loans.map((loan) => ({ ...loan })));
