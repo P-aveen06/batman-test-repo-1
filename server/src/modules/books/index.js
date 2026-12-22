@@ -99,6 +99,33 @@ export function routes(api, db) {
         response.json(books.map((book) => ({ ...book })));
     });
 
+    api.post("/books/status", (request, response) => {
+        const ids = request.body?.ids;
+        if (!Array.isArray(ids) || ids.length === 0) {
+            throw badRequest("ids must be a nonempty array");
+        }
+        const status = readChoice(request.body, "status", STATUSES);
+        const uniqueIds = [...new Set(ids)];
+        for (const id of uniqueIds) {
+            if (!Number.isSafeInteger(id) || id < 1) {
+                throw notFound("Book not found");
+            }
+            if (!db.prepare("SELECT id FROM books WHERE id = ?").get(id)) {
+                throw notFound("Book not found");
+            }
+        }
+        const update = db.prepare("UPDATE books SET status = ? WHERE id = ?");
+        db.exec("BEGIN");
+        try {
+            for (const id of uniqueIds) update.run(status, id);
+            db.exec("COMMIT");
+        } catch (error) {
+            db.exec("ROLLBACK");
+            throw error;
+        }
+        response.json({ changed: uniqueIds.length });
+    });
+
     api.patch("/books/:id", (request, response) => {
         const id = readId(request.params, "id");
         const changes = readChanges(request.body, BOOK_READERS);
